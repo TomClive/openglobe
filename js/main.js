@@ -1,6 +1,11 @@
 import { createGlobe } from './globe.js';
 import { Game, MODES, todayKey, ratingFor, emojiFor, iqFor, STREAK_THRESHOLD_KM } from './game.js';
 import { CATEGORY_LABELS } from './locations.js';
+import { drawCertificate, copyText, SITE_URL } from './share.js';
+
+const track = (name, params) => {
+  if (typeof gtag === 'function') gtag('event', name, params);
+};
 
 const $ = (id) => document.getElementById(id);
 const screens = {
@@ -8,6 +13,7 @@ const screens = {
   game: $('screen-game'),
   result: $('screen-result'),
   end: $('screen-end'),
+  cert: $('screen-cert'),
 };
 
 function show(name) {
@@ -108,6 +114,7 @@ function startGame(mode) {
   globe.autoRotate = false;
   globe.clearMarkers();
 
+  track('game_start', { mode, difficulty });
   $('hud-streak').classList.toggle('hidden', mode !== 'streak');
   $('hud-timer').classList.toggle('hidden', mode !== 'time');
   // The IQ exam is lifeline-free — it's a *certified* instrument.
@@ -238,6 +245,7 @@ function nextRound() {
 }
 
 let shareText = null;
+let lastCert = null;
 
 function endGame() {
   clearInterval(timerHandle);
@@ -247,6 +255,7 @@ function endGame() {
   const stats = loadStats();
   stats.gamesPlayed = (stats.gamesPlayed ?? 0) + 1;
   shareText = null;
+  lastCert = null;
 
   let title = 'Game over';
   let summary = '';
@@ -263,7 +272,7 @@ function endGame() {
     summary = emojis;
     stats.daily = stats.daily ?? {};
     stats.daily[todayKey()] = { score: game.score, emojis };
-    shareText = `🌍 OpenGlobe Daily ${todayKey()}\n${emojis}\n${game.score.toLocaleString()} pts`;
+    shareText = `🌍 OpenGlobe Daily ${todayKey()}\n${emojis}\n${game.score.toLocaleString()} pts\n${SITE_URL}`;
   } else if (game.mode === 'states') {
     title = `${game.score.toLocaleString()} points`;
     summary = `${game.results.length} states pinned 🇺🇸`;
@@ -280,7 +289,8 @@ function endGame() {
       stats.bestIQ = iq;
       summary += ' · 🏆 New personal best!';
     }
-    shareText = `🧠 My World IQ is ${iq} — “${iqTitle}”\n${emojis}\nMeasure yours: OpenGlobe`;
+    shareText = `🧠 My World IQ is ${iq} — “${iqTitle}”\n${emojis}\nMeasure yours: ${SITE_URL}`;
+    lastCert = { iq, title: iqTitle, emojis, score: game.score };
   } else if (game.mode === 'streak') {
     title = `Streak: ${game.streak}`;
     const last = game.results[game.results.length - 1];
@@ -314,17 +324,39 @@ function endGame() {
     )
     .join('');
 
+  track('game_end', { mode: game.mode, score: game.score, rounds: game.results.length });
   $('btn-share').classList.toggle('hidden', !shareText);
+  $('btn-share').textContent = lastCert ? '🎓 Get certificate' : '📋 Share';
   $('btn-again').classList.toggle('hidden', game.mode === 'daily');
   show('end');
 }
 
 function shareResult() {
+  if (lastCert) {
+    const cv = drawCertificate(lastCert);
+    $('cert-img').src = cv.toDataURL('image/png');
+    show('cert');
+    track('certificate_view', { iq: lastCert.iq });
+    return;
+  }
   if (!shareText) return;
-  navigator.clipboard?.writeText(shareText).then(() => {
-    $('btn-share').textContent = '✅ Copied!';
-    setTimeout(() => ($('btn-share').textContent = '📋 Share'), 1500);
-  });
+  copyText(
+    shareText,
+    () => {
+      $('btn-share').textContent = '✅ Copied!';
+      setTimeout(() => ($('btn-share').textContent = '📋 Share'), 1500);
+    },
+    () => {
+      $('btn-share').textContent = '⚠️ Copy failed';
+      setTimeout(() => ($('btn-share').textContent = '📋 Share'), 1500);
+    },
+  );
+}
+
+function certBlob() {
+  return new Promise((resolve) =>
+    drawCertificate(lastCert).toBlob(resolve, 'image/png'),
+  );
 }
 
 function quitToMenu() {
@@ -365,6 +397,34 @@ $('btn-quit').addEventListener('click', quitToMenu);
 $('btn-home').addEventListener('click', quitToMenu);
 $('btn-again').addEventListener('click', () => startGame(lastMode));
 $('btn-share').addEventListener('click', shareResult);
+$('btn-cert-close').addEventListener('click', () => show('end'));
+$('btn-cert-download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = $('cert-img').src;
+  a.download = `world-iq-${lastCert?.iq ?? 'certificate'}.png`;
+  a.click();
+  track('certificate_download', { iq: lastCert?.iq });
+});
+$('btn-cert-copy').addEventListener('click', async () => {
+  const btn = $('btn-cert-copy');
+  try {
+    const blob = await certBlob();
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    btn.textContent = '✅ Copied!';
+  } catch {
+    btn.textContent = '⚠️ Try Download';
+  }
+  setTimeout(() => (btn.textContent = '📋 Copy image'), 1800);
+});
+$('btn-cert-link').addEventListener('click', () => {
+  const btn = $('btn-cert-link');
+  copyText(
+    shareText ?? SITE_URL,
+    () => (btn.textContent = '✅ Copied!'),
+    () => (btn.textContent = '⚠️ Copy failed'),
+  );
+  setTimeout(() => (btn.textContent = '🔗 Copy link'), 1800);
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {

@@ -300,6 +300,14 @@ html, body {
 .end-round .er-pts { color: var(--accent-2); font-weight: 700; }
 .end-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
+.cert-panel { max-width: min(880px, 94vw); }
+#cert-img {
+  width: 100%;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
 /* ── Loading ──────────────────────────────────────────── */
 .loading {
   position: fixed;
