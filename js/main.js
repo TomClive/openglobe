@@ -1,0 +1,385 @@
+import { createGlobe } from './globe.js';
+import { Game, MODES, todayKey, ratingFor, emojiFor, iqFor, STREAK_THRESHOLD_KM } from './game.js';
+import { CATEGORY_LABELS } from './locations.js';
+
+const $ = (id) => document.getElementById(id);
+const screens = {
+  home: $('screen-home'),
+  game: $('screen-game'),
+  result: $('screen-result'),
+  end: $('screen-end'),
+};
+
+function show(name) {
+  for (const [key, el] of Object.entries(screens)) {
+    el.classList.toggle('hidden', key !== name);
+  }
+}
+
+// ── persistent stats ──────────────────────────────────────────────
+const STATS_KEY = 'openglobe.stats';
+
+function loadStats() {
+  try {
+    return JSON.parse(localStorage.getItem(STATS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+function saveStats(stats) {
+  localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+}
+
+function dailyStreakCount(stats) {
+  const days = Object.keys(stats.daily ?? {}).sort();
+  if (!days.length) return 0;
+  let streak = 0;
+  const cursor = new Date();
+  // Today counts if played; otherwise streak is measured up to yesterday.
+  if (!stats.daily[todayKey()]) cursor.setDate(cursor.getDate() - 1);
+  for (;;) {
+    const m = String(cursor.getMonth() + 1).padStart(2, '0');
+    const d = String(cursor.getDate()).padStart(2, '0');
+    const key = `${cursor.getFullYear()}-${m}-${d}`;
+    if (!stats.daily?.[key]) break;
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function renderHomeStats() {
+  const s = loadStats();
+  const items = [
+    ['Games', s.gamesPlayed ?? 0],
+    ['Best Classic', s.bestClassic ?? '—'],
+    ['Best Streak', s.bestStreak ?? '—'],
+    ['World IQ', s.bestIQ ?? '—'],
+    ['Daily streak', `${dailyStreakCount(s)}🔥`],
+  ];
+  $('home-stats').innerHTML = items
+    .map(([label, val]) => `<div class="stat"><b>${val}</b><span>${label}</span></div>`)
+    .join('');
+  const dailyCard = document.querySelector('.mode-card[data-mode="daily"]');
+  dailyCard.classList.toggle('done', Boolean(s.daily?.[todayKey()]));
+}
+
+// ── menu option state ─────────────────────────────────────────────
+let difficulty = 'normal';
+let categories = ['capital', 'city', 'landmark', 'nature', 'island'];
+
+document.querySelectorAll('#difficulty-seg button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document
+      .querySelectorAll('#difficulty-seg button')
+      .forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+  });
+});
+
+document.querySelectorAll('#category-seg button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    btn.classList.toggle('active');
+    const active = [...document.querySelectorAll('#category-seg button.active')];
+    if (!active.length) {
+      btn.classList.add('active'); // never allow zero categories
+      return;
+    }
+    categories = active.map((b) => b.dataset.cat);
+  });
+});
+
+// ── game flow ─────────────────────────────────────────────────────
+let globe;
+let game = null;
+let pendingGuess = null;
+let lastMode = 'classic';
+let timerHandle = null;
+let timeLeft = 0;
+
+function startGame(mode) {
+  lastMode = mode;
+  game = new Game({ mode, difficulty, categories });
+  pendingGuess = null;
+
+  globe.setBorders(false);
+  globe.setStateBorders(false);
+  globe.autoRotate = false;
+  globe.clearMarkers();
+
+  $('hud-streak').classList.toggle('hidden', mode !== 'streak');
+  $('hud-timer').classList.toggle('hidden', mode !== 'time');
+  // The IQ exam is lifeline-free — it's a *certified* instrument.
+  $('btn-hint').classList.toggle('hidden', mode === 'iq');
+  $('btn-borders').classList.toggle('hidden', mode === 'iq');
+  if (mode === 'time') startTimer(MODES.time.seconds);
+  if (mode === 'states') globe.focusOn(39.8, -98.6, { distance: 2.4 });
+
+  show('game');
+  startRound();
+}
+
+function startTimer(seconds) {
+  timeLeft = seconds;
+  renderTimer();
+  clearInterval(timerHandle);
+  timerHandle = setInterval(() => {
+    timeLeft -= 1;
+    renderTimer();
+    if (timeLeft <= 0) {
+      clearInterval(timerHandle);
+      game.over = true;
+      endGame();
+    }
+  }, 1000);
+}
+
+function renderTimer() {
+  const el = $('hud-timer');
+  const m = Math.floor(Math.max(0, timeLeft) / 60);
+  const s = String(Math.max(0, timeLeft) % 60).padStart(2, '0');
+  el.textContent = `${m}:${s}`;
+  el.classList.toggle('low', timeLeft <= 15);
+}
+
+function startRound() {
+  pendingGuess = null;
+  globe.clearMarkers();
+  globe.setBorders(false);
+  globe.setStateBorders(false);
+  globe.pickEnabled = true;
+  $('globe-canvas').classList.add('picking');
+
+  const loc = game.current;
+  $('target-name').textContent = loc.name;
+  $('target-category').textContent = CATEGORY_LABELS[loc.cat];
+  $('hint-region').classList.add('hidden');
+  $('btn-hint').disabled = false;
+  $('btn-borders').disabled = false;
+
+  const progress =
+    game.mode === 'streak' ? `Round ${game.round + 1}`
+    : game.mode === 'time' ? `Pins: ${game.results.length}`
+    : `Round ${game.round + 1} / ${game.totalRounds}`;
+  $('hud-progress').textContent = progress;
+  $('hud-score').textContent = `${game.score.toLocaleString()} pts`;
+  if (game.mode === 'streak') $('hud-streak').textContent = `🔥 ${game.streak}`;
+
+  const btn = $('btn-confirm');
+  btn.disabled = true;
+  btn.textContent = 'Place a pin on the globe';
+}
+
+function onPick(lat, lon) {
+  pendingGuess = { lat, lon };
+  globe.clearMarkers();
+  globe.addPin(lat, lon, 0xffffff);
+  const btn = $('btn-confirm');
+  btn.disabled = false;
+  btn.textContent = 'Confirm guess';
+}
+
+function confirmGuess() {
+  if (!pendingGuess || !game) return;
+  globe.pickEnabled = false;
+  $('globe-canvas').classList.remove('picking');
+
+  const result = game.submitGuess(pendingGuess.lat, pendingGuess.lon);
+  const loc = result.location;
+
+  globe.clearMarkers();
+  globe.addPin(pendingGuess.lat, pendingGuess.lon, 0xf87171);
+  globe.addPin(loc.lat, loc.lon, 0x4ade80, { pulse: true });
+  globe.drawArc(pendingGuess.lat, pendingGuess.lon, loc.lat, loc.lon);
+  globe.focusBetween(pendingGuess.lat, pendingGuess.lon, loc.lat, loc.lon);
+
+  // Time attack keeps the pace up: short reveal, then auto-advance.
+  if (game.mode === 'time') {
+    $('hud-score').textContent = `${game.score.toLocaleString()} pts`;
+    setTimeout(() => {
+      if (!game || game.over) return;
+      game.nextRound();
+      startRound();
+    }, 1700);
+    return;
+  }
+
+  const km = Math.round(result.distanceKm).toLocaleString();
+  const used = [];
+  if (result.lifelinesUsed.continent) used.push('continent');
+  if (result.lifelinesUsed.borders) used.push('borders');
+  $('result-rating').textContent = ratingFor(result.distanceKm, game.decay);
+  $('result-detail').textContent =
+    `${loc.name} is in ${loc.country}. You were ${km} km away.`;
+  $('result-points').textContent =
+    `+${result.points.toLocaleString()} pts${used.length ? ` (${used.join(' + ')} lifeline)` : ''}`;
+  $('distance-fill').style.width = '0';
+  requestAnimationFrame(() => {
+    const pct = Math.min(100, (result.distanceKm / (game.decay * 4)) * 100);
+    $('distance-fill').style.width = `${Math.max(3, pct)}%`;
+  });
+
+  const failedStreak = game.mode === 'streak' && game.over;
+  $('btn-next').textContent = failedStreak ? 'See results' : 'Next';
+  show('result');
+}
+
+function nextRound() {
+  if (game.mode !== 'streak') game.nextRound();
+  else if (!game.over) game.round += 1;
+
+  if (game.over) {
+    endGame();
+  } else {
+    show('game');
+    startRound();
+  }
+}
+
+let shareText = null;
+
+function endGame() {
+  clearInterval(timerHandle);
+  globe.pickEnabled = false;
+  $('globe-canvas').classList.remove('picking');
+
+  const stats = loadStats();
+  stats.gamesPlayed = (stats.gamesPlayed ?? 0) + 1;
+  shareText = null;
+
+  let title = 'Game over';
+  let summary = '';
+  if (game.mode === 'classic') {
+    title = `${game.score.toLocaleString()} points`;
+    summary = `${game.results.length} rounds · ${difficulty} difficulty`;
+    if (game.score > (stats.bestClassic ?? 0)) {
+      stats.bestClassic = game.score;
+      summary += ' · 🏆 New personal best!';
+    }
+  } else if (game.mode === 'daily') {
+    title = `Daily Challenge: ${game.score.toLocaleString()} pts`;
+    const emojis = game.results.map((r) => emojiFor(r.distanceKm)).join('');
+    summary = emojis;
+    stats.daily = stats.daily ?? {};
+    stats.daily[todayKey()] = { score: game.score, emojis };
+    shareText = `🌍 OpenGlobe Daily ${todayKey()}\n${emojis}\n${game.score.toLocaleString()} pts`;
+  } else if (game.mode === 'states') {
+    title = `${game.score.toLocaleString()} points`;
+    summary = `${game.results.length} states pinned 🇺🇸`;
+    if (game.score > (stats.bestStates ?? 0)) {
+      stats.bestStates = game.score;
+      summary += ' · 🏆 New personal best!';
+    }
+  } else if (game.mode === 'iq') {
+    const { iq, title: iqTitle } = iqFor(game.score, game.results.length);
+    const emojis = game.results.map((r) => emojiFor(r.distanceKm, game.decay)).join('');
+    title = `🧠 World IQ: ${iq}`;
+    summary = `“${iqTitle}” · ${game.score.toLocaleString()} pts`;
+    if (iq > (stats.bestIQ ?? 0)) {
+      stats.bestIQ = iq;
+      summary += ' · 🏆 New personal best!';
+    }
+    shareText = `🧠 My World IQ is ${iq} — “${iqTitle}”\n${emojis}\nMeasure yours: OpenGlobe`;
+  } else if (game.mode === 'streak') {
+    title = `Streak: ${game.streak}`;
+    const last = game.results[game.results.length - 1];
+    summary = last
+      ? `Ended at ${last.location.name} — ${Math.round(last.distanceKm).toLocaleString()} km off (limit ${STREAK_THRESHOLD_KM.toLocaleString()} km)`
+      : '';
+    if (game.streak > (stats.bestStreak ?? 0)) {
+      stats.bestStreak = game.streak;
+      summary += ' · 🏆 New best streak!';
+    }
+  } else if (game.mode === 'time') {
+    title = `${game.score.toLocaleString()} points`;
+    summary = `${game.results.length} locations pinned in ${MODES.time.seconds} seconds`;
+    if (game.score > (stats.bestTime ?? 0)) {
+      stats.bestTime = game.score;
+      summary += ' · 🏆 New personal best!';
+    }
+  }
+  saveStats(stats);
+
+  $('end-title').textContent = title;
+  $('end-summary').textContent = summary;
+  $('end-rounds').innerHTML = game.results
+    .map(
+      (r) => `
+      <div class="end-round">
+        <span class="er-name">${emojiFor(r.distanceKm, game.decay)} ${r.location.name}</span>
+        <span class="er-dist">${Math.round(r.distanceKm).toLocaleString()} km</span>
+        <span class="er-pts">+${r.points.toLocaleString()}</span>
+      </div>`,
+    )
+    .join('');
+
+  $('btn-share').classList.toggle('hidden', !shareText);
+  $('btn-again').classList.toggle('hidden', game.mode === 'daily');
+  show('end');
+}
+
+function shareResult() {
+  if (!shareText) return;
+  navigator.clipboard?.writeText(shareText).then(() => {
+    $('btn-share').textContent = '✅ Copied!';
+    setTimeout(() => ($('btn-share').textContent = '📋 Share'), 1500);
+  });
+}
+
+function quitToMenu() {
+  clearInterval(timerHandle);
+  game = null;
+  globe.clearMarkers();
+  globe.pickEnabled = false;
+  globe.autoRotate = true;
+  globe.setBorders(false);
+  globe.setStateBorders(false);
+  $('globe-canvas').classList.remove('picking');
+  renderHomeStats();
+  show('home');
+}
+
+// ── wiring ────────────────────────────────────────────────────────
+document.querySelectorAll('.mode-card').forEach((btn) => {
+  btn.addEventListener('click', () => startGame(btn.dataset.mode));
+});
+$('btn-confirm').addEventListener('click', confirmGuess);
+$('btn-next').addEventListener('click', nextRound);
+$('btn-hint').addEventListener('click', () => {
+  if (!game) return;
+  const region = game.useContinent();
+  const chip = $('hint-region');
+  chip.textContent = `Somewhere in ${region}`;
+  chip.classList.remove('hidden');
+  $('btn-hint').disabled = true;
+});
+$('btn-borders').addEventListener('click', () => {
+  if (!game) return;
+  game.useBorders();
+  if (game.mode === 'states') globe.setStateBorders(true);
+  else globe.setBorders(true);
+  $('btn-borders').disabled = true;
+});
+$('btn-quit').addEventListener('click', quitToMenu);
+$('btn-home').addEventListener('click', quitToMenu);
+$('btn-again').addEventListener('click', () => startGame(lastMode));
+$('btn-share').addEventListener('click', shareResult);
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    if (!screens.result.classList.contains('hidden')) nextRound();
+    else if (!screens.game.classList.contains('hidden') && !$('btn-confirm').disabled) {
+      confirmGuess();
+    }
+  }
+});
+
+// ── boot ──────────────────────────────────────────────────────────
+(async () => {
+  globe = await createGlobe($('globe-canvas'));
+  globe.onPick = onPick;
+  window.__globe = globe; // debug/console handle
+  renderHomeStats();
+  $('loading').classList.add('fade');
+})();

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenGlobe — pin the world</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📍</text></svg>" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="globe-canvas"></canvas>
+
+  <!-- ── Home / menu ─────────────────────────────────────── -->
+  <div id="screen-home" class="screen">
+    <div class="panel home-panel">
+      <h1 class="logo">Open<span>Globe</span></h1>
+      <p class="tagline">You get a name. Pin it on an unlabeled globe.</p>
+
+      <div class="mode-grid">
+        <button class="mode-card" data-mode="classic">
+          <span class="mode-icon">🌍</span>
+          <span class="mode-name">Classic</span>
+          <span class="mode-desc">10 rounds, rack up points</span>
+        </button>
+        <button class="mode-card" data-mode="daily">
+          <span class="mode-icon">📅</span>
+          <span class="mode-name">Daily Challenge</span>
+          <span class="mode-desc">5 rounds — same for everyone, once a day</span>
+        </button>
+        <button class="mode-card" data-mode="streak">
+          <span class="mode-icon">🔥</span>
+          <span class="mode-name">Streak</span>
+          <span class="mode-desc">Stay within 2,000 km or it's over</span>
+        </button>
+        <button class="mode-card" data-mode="time">
+          <span class="mode-icon">⏱️</span>
+          <span class="mode-name">Time Attack</span>
+          <span class="mode-desc">120 seconds, as many pins as you can</span>
+        </button>
+        <button class="mode-card" data-mode="states">
+          <span class="mode-icon">🇺🇸</span>
+          <span class="mode-name">USA States</span>
+          <span class="mode-desc">10 states, tight scoring — Wyoming won't pin itself</span>
+        </button>
+        <button class="mode-card" data-mode="iq">
+          <span class="mode-icon">🧠</span>
+          <span class="mode-name">World IQ</span>
+          <span class="mode-desc">12-question certified* geography exam. No lifelines.</span>
+        </button>
+      </div>
+
+      <div class="options-row">
+        <div class="option-group">
+          <label>Difficulty</label>
+          <div class="seg" id="difficulty-seg">
+            <button data-diff="easy">Easy</button>
+            <button data-diff="normal" class="active">Normal</button>
+            <button data-diff="hard">Hard</button>
+          </div>
+        </div>
+        <div class="option-group">
+          <label>Categories</label>
+          <div class="seg multi" id="category-seg">
+            <button data-cat="capital" class="active">Capitals</button>
+            <button data-cat="city" class="active">Cities</button>
+            <button data-cat="landmark" class="active">Landmarks</button>
+            <button data-cat="nature" class="active">Nature</button>
+            <button data-cat="island" class="active">Islands</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-row" id="home-stats"></div>
+      <p class="foot">Open source · Three.js · no accounts, no paywall</p>
+    </div>
+  </div>
+
+  <!-- ── In-game HUD ─────────────────────────────────────── -->
+  <div id="screen-game" class="screen hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <button id="btn-quit" class="ghost-btn" title="Back to menu">✕</button>
+        <span id="hud-progress" class="hud-chip"></span>
+        <span id="hud-streak" class="hud-chip streak hidden"></span>
+        <span id="hud-timer" class="hud-chip timer hidden"></span>
+      </div>
+      <div class="hud-target">
+        <span id="target-category" class="cat-chip"></span>
+        <h2 id="target-name"></h2>
+        <span id="hint-region" class="hint-chip hidden"></span>
+      </div>
+      <div class="hud-right">
+        <span id="hud-score" class="hud-chip score"></span>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <button id="btn-hint" class="pill-btn secondary">🧭 Continent (−50%)</button>
+      <button id="btn-borders" class="pill-btn secondary">🗺️ Borders (−25%)</button>
+      <button id="btn-confirm" class="pill-btn primary" disabled>Place a pin on the globe</button>
+    </div>
+  </div>
+
+  <!-- ── Round result ────────────────────────────────────── -->
+  <div id="screen-result" class="screen hidden">
+    <div class="panel result-panel">
+      <h3 id="result-rating"></h3>
+      <p id="result-detail"></p>
+      <div class="distance-bar"><div id="distance-fill"></div></div>
+      <p id="result-points" class="points"></p>
+      <button id="btn-next" class="pill-btn primary">Next</button>
+    </div>
+  </div>
+
+  <!-- ── Game over ───────────────────────────────────────── -->
+  <div id="screen-end" class="screen hidden">
+    <div class="panel end-panel">
+      <h2 id="end-title"></h2>
+      <p id="end-summary"></p>
+      <div id="end-rounds" class="end-rounds"></div>
+      <div class="end-actions">
+        <button id="btn-share" class="pill-btn secondary hidden">📋 Share</button>
+        <button id="btn-again" class="pill-btn primary">Play again</button>
+        <button id="btn-home" class="pill-btn secondary">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <p>Spinning up the globe…</p>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
