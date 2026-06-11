@@ -3,15 +3,18 @@
 # Run as root on the droplet:  bash setup-droplet.sh
 set -euo pipefail
 
-apt-get update
-apt-get install -y nginx
+# Install nginx only if it isn't already there — never disturb an existing setup
+if ! command -v nginx >/dev/null; then
+  apt-get update
+  apt-get install -y nginx
+fi
 
 mkdir -p /var/www/openglobe
 
-# Site config (shipped alongside this script by deploy.ps1)
+# Site config (shipped alongside this script by deploy.ps1).
+# Adds a new vhost only; existing sites are left untouched.
 cp "$(dirname "$0")/nginx-openglobe.conf" /etc/nginx/sites-available/openglobe
 ln -sf /etc/nginx/sites-available/openglobe /etc/nginx/sites-enabled/openglobe
-rm -f /etc/nginx/sites-enabled/default
 
 nginx -t
 systemctl reload nginx
