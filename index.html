@@ -141,6 +141,7 @@
     <div class="panel end-panel">
       <h2 id="end-title"></h2>
       <p id="end-summary"></p>
+      <div id="challenge-standings" class="challenge-standings hidden"></div>
       <div id="end-rounds" class="end-rounds"></div>
       <div id="submit-row" class="submit-row hidden">
         <input id="player-name" maxlength="20" placeholder="Your name" />
@@ -149,8 +150,22 @@
       <p id="submit-result" class="submit-result hidden"></p>
       <div class="end-actions">
         <button id="btn-share" class="pill-btn secondary hidden">📋 Share</button>
+        <button id="btn-challenge" class="pill-btn secondary hidden">⚔️ Challenge friends</button>
         <button id="btn-again" class="pill-btn primary">Play again</button>
         <button id="btn-home" class="pill-btn secondary">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Challenge intro ─────────────────────────────────── -->
+  <div id="screen-challenge" class="screen hidden">
+    <div class="panel challenge-panel">
+      <h2>⚔️ You've been challenged!</h2>
+      <p id="challenge-desc"></p>
+      <p class="challenge-note">Same locations, same rules. No pressure.</p>
+      <div class="end-actions">
+        <button id="btn-challenge-accept" class="pill-btn primary">Accept challenge</button>
+        <button id="btn-challenge-decline" class="pill-btn secondary">Maybe later</button>
       </div>
     </div>
   </div>

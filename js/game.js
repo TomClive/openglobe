@@ -126,7 +126,7 @@ export function iqFor(score, rounds) {
 }
 
 export class Game {
-  constructor({ mode, difficulty, categories }) {
+  constructor({ mode, difficulty, categories, presetRounds = null }) {
     this.mode = mode;
     this.difficulty = mode === 'daily' ? 'normal' : difficulty;
     this.categories = mode === 'daily' ? [] : categories;
@@ -160,6 +160,13 @@ export class Game {
       MODES[mode].rounds != null
         ? Math.min(MODES[mode].rounds, this.queue.length)
         : Infinity;
+
+    // Challenge games replay an exact location list instead of a random draw.
+    if (presetRounds?.length) {
+      this.queue = presetRounds;
+      this.totalRounds = presetRounds.length;
+      this.isChallenge = true;
+    }
   }
 
   get current() {

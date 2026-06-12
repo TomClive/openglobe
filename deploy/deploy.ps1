@@ -30,7 +30,7 @@ if ($Setup) {
     Write-Host "Running one-time server setup..." -ForegroundColor Cyan
     ssh "$User@$DropletHost" "mkdir -p $Dest && tar -xzf /tmp/openglobe-deploy.tar.gz -C $Dest && bash $Dest/deploy/setup-droplet.sh"
 } else {
-    ssh "$User@$DropletHost" "mkdir -p $Dest && tar -xzf /tmp/openglobe-deploy.tar.gz -C $Dest && rm /tmp/openglobe-deploy.tar.gz"
+    ssh "$User@$DropletHost" "mkdir -p $Dest && tar -xzf /tmp/openglobe-deploy.tar.gz -C $Dest && rm /tmp/openglobe-deploy.tar.gz && if systemctl is-enabled openglobe-api >/dev/null 2>&1; then find $Dest/server $Dest/deploy -type f -exec sed -i 's/\r$//' {} + && systemctl restart openglobe-api; fi"
 }
 if ($LASTEXITCODE -ne 0) { throw "remote install failed" }
 

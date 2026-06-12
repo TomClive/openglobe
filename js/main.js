@@ -2,7 +2,10 @@ import { createGlobe } from './globe.js';
 import { Game, MODES, todayKey, ratingFor, emojiFor, iqFor, STREAK_THRESHOLD_KM } from './game.js';
 import { CATEGORY_LABELS } from './locations.js';
 import { drawCertificate, copyText, SITE_URL } from './share.js';
-import { fetchScores, submitScore, getPlayerName, setPlayerName } from './api.js';
+import {
+  fetchScores, submitScore, getPlayerName, setPlayerName,
+  createChallenge, fetchChallenge, submitAttempt,
+} from './api.js';
 
 const track = (name, params) => {
   if (typeof gtag === 'function') gtag('event', name, params);
@@ -16,6 +19,7 @@ const screens = {
   end: $('screen-end'),
   cert: $('screen-cert'),
   board: $('screen-board'),
+  challenge: $('screen-challenge'),
 };
 
 function show(name) {
@@ -106,9 +110,10 @@ let lastMode = 'classic';
 let timerHandle = null;
 let timeLeft = 0;
 
-function startGame(mode) {
+function startGame(mode, presetRounds = null) {
   lastMode = mode;
-  game = new Game({ mode, difficulty, categories });
+  if (!presetRounds) currentChallenge = null;
+  game = new Game({ mode, difficulty, categories, presetRounds });
   pendingGuess = null;
 
   globe.setBorders(false);
@@ -249,6 +254,7 @@ function nextRound() {
 let shareText = null;
 let lastCert = null;
 let lastSubmission = null;
+let currentChallenge = null; // the challenge doc being played, if any
 
 function endGame() {
   clearInterval(timerHandle);
@@ -348,7 +354,98 @@ function endGame() {
   $('btn-share').classList.toggle('hidden', !shareText);
   $('btn-share').textContent = lastCert ? '🎓 Get certificate' : '📋 Share';
   $('btn-again').classList.toggle('hidden', game.mode === 'daily');
+
+  // Challenge wrap-up: report the attempt and show the standings.
+  const standingsEl = $('challenge-standings');
+  standingsEl.classList.add('hidden');
+  const challengeable =
+    !currentChallenge &&
+    ['classic', 'states', 'iq'].includes(game.mode) &&
+    game.results.length >= 3;
+  const challengeBtn = $('btn-challenge');
+  challengeBtn.classList.toggle('hidden', !challengeable && !currentChallenge);
+  challengeBtn.textContent = currentChallenge ? '⚔️ Re-share challenge' : '⚔️ Challenge friends';
+  challengeBtn.disabled = false;
+  if (currentChallenge) {
+    const myScore = game.score;
+    const them = currentChallenge.creator;
+    const headline =
+      myScore > them.score ? `🏆 You beat ${them.name}!`
+      : myScore === them.score ? `🤝 Dead heat with ${them.name}!`
+      : `😤 ${them.name} holds the crown`;
+    standingsEl.innerHTML =
+      `<div class="ch-headline">${headline}</div>` +
+      `<div class="ch-row me"><span>You</span><span class="br-score">${myScore.toLocaleString()}</span></div>` +
+      `<div class="ch-row"><span>${them.name.replace(/</g, '&lt;')} (challenger)</span><span class="br-score">${them.score.toLocaleString()}</span></div>`;
+    standingsEl.classList.remove('hidden');
+    track('challenge_complete', { won: myScore > them.score });
+    submitAttempt(currentChallenge.id, {
+      name: getPlayerName() || 'Anonymous',
+      score: myScore,
+    })
+      .then(({ standings }) => {
+        const rows = standings
+          .slice(0, 8)
+          .map(
+            (s) => `
+            <div class="ch-row${s.creator ? '' : s.name === (getPlayerName() || 'Anonymous') ? ' me' : ''}">
+              <span>${s.name.replace(/</g, '&lt;')}${s.creator ? ' ⚔️' : ''}</span>
+              <span class="br-score">${s.score.toLocaleString()}</span>
+            </div>`,
+          )
+          .join('');
+        standingsEl.innerHTML = `<div class="ch-headline">${headline}</div>` + rows;
+      })
+      .catch(() => {});
+  }
   show('end');
+}
+
+async function shareChallenge() {
+  const btn = $('btn-challenge');
+  try {
+    let id = currentChallenge?.id;
+    if (!id) {
+      btn.disabled = true;
+      const res = await createChallenge({
+        name: getPlayerName() || 'Anonymous',
+        mode: lastMode,
+        difficulty,
+        score: game?.score ?? 0,
+        rounds: (game?.results ?? []).map((r) => r.location),
+      });
+      id = res.id;
+      track('challenge_create', { mode: lastMode });
+    }
+    const url = `${SITE_URL}/c/${id}`;
+    const label = MODES[lastMode]?.label ?? lastMode;
+    copyText(
+      `⚔️ I scored ${(game?.score ?? 0).toLocaleString()} in OpenGlobe ${label}. Same locations, beat me if you can: ${url}`,
+      () => (btn.textContent = '✅ Link copied!'),
+      () => (btn.textContent = url),
+    );
+  } catch {
+    btn.textContent = '⚠️ Failed — retry?';
+  }
+  btn.disabled = false;
+  setTimeout(() => {
+    btn.textContent = currentChallenge ? '⚔️ Re-share challenge' : '⚔️ Challenge friends';
+  }, 2500);
+}
+
+async function openChallengeIntro(id) {
+  try {
+    const doc = await fetchChallenge(id);
+    currentChallenge = doc;
+    const label = MODES[doc.mode]?.label ?? doc.mode;
+    $('challenge-desc').textContent =
+      `${doc.creator.name} scored ${doc.creator.score.toLocaleString()} ` +
+      `in ${label} (${doc.rounds.length} rounds).`;
+    show('challenge');
+  } catch {
+    history.replaceState({}, '', '/');
+    show('home');
+  }
 }
 
 function shareResult() {
@@ -388,6 +485,11 @@ const MODE_ALIASES = {
 function autoStartFromUrl() {
   const params = new URLSearchParams(location.search);
   const fromPath = location.pathname.replace(/\/+$/, '').slice(1).toLowerCase();
+  const challengeId = params.get('challenge') || fromPath.match(/^c\/([a-z0-9]{4,10})$/)?.[1];
+  if (challengeId) {
+    openChallengeIntro(challengeId);
+    return;
+  }
   const mode = MODE_ALIASES[(params.get('mode') || fromPath).toLowerCase()];
   const diff = params.get('difficulty');
   if (['easy', 'normal', 'hard'].includes(diff)) {
@@ -401,6 +503,8 @@ function autoStartFromUrl() {
 
 function quitToMenu() {
   if (location.pathname !== '/') history.replaceState({}, '', '/');
+  currentChallenge = null;
+  $('challenge-standings').classList.add('hidden');
   clearInterval(timerHandle);
   game = null;
   globe.clearMarkers();
@@ -438,6 +542,17 @@ $('btn-quit').addEventListener('click', quitToMenu);
 $('btn-home').addEventListener('click', quitToMenu);
 $('btn-again').addEventListener('click', () => startGame(lastMode));
 $('btn-share').addEventListener('click', shareResult);
+$('btn-challenge').addEventListener('click', shareChallenge);
+$('btn-challenge-accept').addEventListener('click', () => {
+  if (!currentChallenge) return;
+  track('challenge_accept', { mode: currentChallenge.mode });
+  startGame(currentChallenge.mode, currentChallenge.rounds);
+});
+$('btn-challenge-decline').addEventListener('click', () => {
+  currentChallenge = null;
+  history.replaceState({}, '', '/');
+  show('home');
+});
 
 // ── scoreboard ────────────────────────────────────────────────────
 const fmtScore = (mode, row) =>
