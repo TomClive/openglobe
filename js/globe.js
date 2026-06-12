@@ -58,7 +58,8 @@ export class Globe {
       0.01,
       100,
     );
-    this.camera.position.set(0, 0.6, 2.8);
+    // Narrow screens need more distance for the globe to fit horizontally.
+    this.camera.position.set(0, 0.6, window.innerWidth < 640 ? 3.6 : 2.8);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -95,6 +96,42 @@ export class Globe {
       },
       { passive: false },
     );
+
+    // Touch pinch — OrbitControls' own dolly is disabled above, so two-finger
+    // pinch must drive the same zoom target the wheel uses.
+    const touchPts = new Map();
+    let pinchDist = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      touchPts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touchPts.size === 2) {
+        const [a, b] = [...touchPts.values()];
+        pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!touchPts.has(e.pointerId)) return;
+      touchPts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touchPts.size !== 2 || !pinchDist || !this.controls.enabled) return;
+      const [a, b] = [...touchPts.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (d > 10) {
+        this._zoomTarget ??= this.camera.position.length();
+        this._zoomTarget = THREE.MathUtils.clamp(
+          this._zoomTarget * (pinchDist / d),
+          this.controls.minDistance,
+          this.controls.maxDistance,
+        );
+        pinchDist = d;
+        if (performance.now() - this._lastTick > 16) this._tick();
+      }
+    });
+    const endTouch = (e) => {
+      touchPts.delete(e.pointerId);
+      if (touchPts.size < 2) pinchDist = null;
+    };
+    canvas.addEventListener('pointerup', endTouch);
+    canvas.addEventListener('pointercancel', endTouch);
 
     this._buildScene();
     this._bindPicking();

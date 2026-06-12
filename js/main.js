@@ -2,6 +2,7 @@ import { createGlobe } from './globe.js';
 import { Game, MODES, todayKey, ratingFor, emojiFor, iqFor, STREAK_THRESHOLD_KM } from './game.js';
 import { CATEGORY_LABELS } from './locations.js';
 import { drawCertificate, copyText, SITE_URL } from './share.js';
+import { fetchScores, submitScore, getPlayerName, setPlayerName } from './api.js';
 
 const track = (name, params) => {
   if (typeof gtag === 'function') gtag('event', name, params);
@@ -14,6 +15,7 @@ const screens = {
   result: $('screen-result'),
   end: $('screen-end'),
   cert: $('screen-cert'),
+  board: $('screen-board'),
 };
 
 function show(name) {
@@ -246,6 +248,7 @@ function nextRound() {
 
 let shareText = null;
 let lastCert = null;
+let lastSubmission = null;
 
 function endGame() {
   clearInterval(timerHandle);
@@ -325,6 +328,23 @@ function endGame() {
     .join('');
 
   track('game_end', { mode: game.mode, score: game.score, rounds: game.results.length });
+
+  // Leaderboard submission: streak ranks by streak length, IQ carries the IQ.
+  lastSubmission = null;
+  if (game.results.length) {
+    const meta = { difficulty: game.difficulty };
+    let sScore = game.score;
+    if (game.mode === 'streak') {
+      sScore = game.streak;
+      meta.points = game.score;
+    }
+    if (game.mode === 'iq' && lastCert) meta.iq = lastCert.iq;
+    lastSubmission = { mode: game.mode, score: sScore, meta };
+  }
+  $('player-name').value = getPlayerName();
+  $('submit-row').classList.toggle('hidden', !lastSubmission);
+  $('submit-result').classList.add('hidden');
+  $('btn-submit-score').disabled = false;
   $('btn-share').classList.toggle('hidden', !shareText);
   $('btn-share').textContent = lastCert ? '🎓 Get certificate' : '📋 Share';
   $('btn-again').classList.toggle('hidden', game.mode === 'daily');
@@ -397,6 +417,75 @@ $('btn-quit').addEventListener('click', quitToMenu);
 $('btn-home').addEventListener('click', quitToMenu);
 $('btn-again').addEventListener('click', () => startGame(lastMode));
 $('btn-share').addEventListener('click', shareResult);
+
+// ── scoreboard ────────────────────────────────────────────────────
+const fmtScore = (mode, row) =>
+  mode === 'streak' ? `🔥 ${row.score}`
+  : mode === 'iq' ? `IQ ${row.meta?.iq ?? row.score}`
+  : `${row.score.toLocaleString()}`;
+
+async function loadBoard(mode) {
+  const list = $('board-list');
+  list.innerHTML = '<div class="board-empty">Loading…</div>';
+  try {
+    const { scores, total } = await fetchScores(mode, 10);
+    if (!scores.length) {
+      list.innerHTML = '<div class="board-empty">No scores yet — be the first!</div>';
+      return;
+    }
+    const mine = getPlayerName();
+    list.innerHTML = scores
+      .map(
+        (row, i) => `
+        <div class="board-row${row.name === mine ? ' me' : ''}">
+          <span class="br-rank">${i + 1}</span>
+          <span class="br-name">${row.name.replace(/</g, '&lt;')}</span>
+          <span class="br-score">${fmtScore(mode, row)}</span>
+        </div>`,
+      )
+      .join('') + `<div class="board-empty" style="padding:10px 0 0">${total.toLocaleString()} ${mode === 'daily' ? 'players today' : 'entries'}</div>`;
+  } catch {
+    list.innerHTML = '<div class="board-empty">Leaderboard unavailable offline.</div>';
+  }
+}
+
+$('btn-board').addEventListener('click', () => {
+  show('board');
+  loadBoard(document.querySelector('#board-tabs .active').dataset.board);
+});
+$('btn-board-close').addEventListener('click', () => show('home'));
+document.querySelectorAll('#board-tabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#board-tabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    loadBoard(btn.dataset.board);
+  });
+});
+
+$('btn-submit-score').addEventListener('click', async () => {
+  if (!lastSubmission) return;
+  const name = $('player-name').value.trim();
+  if (!name) {
+    $('player-name').focus();
+    return;
+  }
+  setPlayerName(name);
+  const btn = $('btn-submit-score');
+  btn.disabled = true;
+  try {
+    const { rank, total } = await submitScore({ name, ...lastSubmission });
+    $('submit-row').classList.add('hidden');
+    const res = $('submit-result');
+    res.textContent = `Ranked #${rank} of ${total.toLocaleString()}${rank === 1 ? ' — 👑 top of the board!' : ''}`;
+    res.classList.remove('hidden');
+    track('score_submit', { mode: lastSubmission.mode, rank });
+    lastSubmission = null;
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = '⚠️ Failed — retry?';
+    setTimeout(() => (btn.textContent = '🏆 Submit score'), 1800);
+  }
+});
 $('btn-cert-close').addEventListener('click', () => show('end'));
 $('btn-cert-download').addEventListener('click', () => {
   const a = document.createElement('a');

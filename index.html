@@ -93,6 +93,7 @@
       </div>
 
       <div class="stats-row" id="home-stats"></div>
+      <button id="btn-board" class="pill-btn secondary board-btn">🏆 Leaderboards</button>
       <p class="foot">Open source · Three.js · no accounts, no paywall</p>
     </div>
   </div>
@@ -140,11 +141,33 @@
       <h2 id="end-title"></h2>
       <p id="end-summary"></p>
       <div id="end-rounds" class="end-rounds"></div>
+      <div id="submit-row" class="submit-row hidden">
+        <input id="player-name" maxlength="20" placeholder="Your name" />
+        <button id="btn-submit-score" class="pill-btn primary">🏆 Submit score</button>
+      </div>
+      <p id="submit-result" class="submit-result hidden"></p>
       <div class="end-actions">
         <button id="btn-share" class="pill-btn secondary hidden">📋 Share</button>
         <button id="btn-again" class="pill-btn primary">Play again</button>
         <button id="btn-home" class="pill-btn secondary">Menu</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ── Leaderboards ────────────────────────────────────── -->
+  <div id="screen-board" class="screen hidden">
+    <div class="panel board-panel">
+      <h2>🏆 Leaderboards</h2>
+      <div class="seg" id="board-tabs">
+        <button data-board="classic" class="active">Classic</button>
+        <button data-board="daily">Daily</button>
+        <button data-board="streak">Streak</button>
+        <button data-board="time">Time</button>
+        <button data-board="states">States</button>
+        <button data-board="iq">IQ</button>
+      </div>
+      <div id="board-list" class="board-list"></div>
+      <button id="btn-board-close" class="pill-btn secondary">Close</button>
     </div>
   </div>
 

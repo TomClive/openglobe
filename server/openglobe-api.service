@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenGlobe scoreboard API
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node /var/www/openglobe/server/server.js
+Restart=always
+RestartSec=3
+User=www-data
+Environment=OPENGLOBE_DATA=/var/lib/openglobe
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/openglobe
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
