@@ -6,6 +6,7 @@ import {
   fetchScores, submitScore, getPlayerName, setPlayerName,
   createChallenge, fetchChallenge, submitAttempt,
 } from './api.js';
+import { loadStatePolygons } from './geo.js';
 
 const track = (name, params) => {
   if (typeof gtag === 'function') gtag('event', name, params);
@@ -224,8 +225,11 @@ function confirmGuess() {
   if (result.lifelinesUsed.continent) used.push('continent');
   if (result.lifelinesUsed.borders) used.push('borders');
   $('result-rating').textContent = ratingFor(result.distanceKm, game.decay);
-  $('result-detail').textContent =
-    `${loc.name} is in ${loc.country}. You were ${km} km away.`;
+  $('result-detail').textContent = result.inside
+    ? `You landed inside ${loc.name}. That's all it takes.`
+    : loc.cat === 'state'
+      ? `You were ${km} km outside the ${loc.name} border.`
+      : `${loc.name} is in ${loc.country}. You were ${km} km away.`;
   $('result-points').textContent =
     `+${result.points.toLocaleString()} pts${used.length ? ` (${used.join(' + ')} lifeline)` : ''}`;
   $('distance-fill').style.width = '0';
@@ -667,5 +671,6 @@ window.addEventListener('keydown', (e) => {
   window.__globe = globe; // debug/console handle
   renderHomeStats();
   $('loading').classList.add('fade');
+  loadStatePolygons(); // async; states mode falls back to centroids until loaded
   autoStartFromUrl();
 })();

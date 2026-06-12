@@ -515,6 +515,11 @@ export class Globe {
         dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.05);
         this.camera.position.copy(dir);
       }
+      // Drag speed must shrink as you zoom in, or the ground tears past the
+      // cursor: scale by height above the surface (globe radius = 1).
+      const camDist = this.camera.position.length();
+      this.controls.rotateSpeed =
+        0.45 * THREE.MathUtils.clamp((camDist - 1) / 1.8, 0.07, 1);
       this.controls.update();
 
       // Glide toward the wheel-driven zoom target (framerate-independent).

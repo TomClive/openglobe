@@ -1,5 +1,6 @@
 import { LOCATIONS, US_STATES } from './locations.js';
 import { haversineKm } from './globe.js';
+import { stateDistanceKm } from './geo.js';
 
 export const MAX_POINTS = 5000;
 export const STREAK_THRESHOLD_KM = 2000;
@@ -189,13 +190,19 @@ export class Game {
 
   submitGuess(lat, lon) {
     const target = this.current;
-    const distanceKm = haversineKm(lat, lon, target.lat, target.lon);
+    // States are areas, not points: anywhere inside counts as a perfect hit,
+    // and misses measure distance to the border, not the centroid.
+    const distanceKm =
+      target.cat === 'state'
+        ? stateDistanceKm(lat, lon, target.name, target.lat, target.lon)
+        : haversineKm(lat, lon, target.lat, target.lon);
     const points = Math.round(scoreFor(distanceKm, this.decay) * this.penaltyMultiplier);
 
     const result = {
       location: target,
       guess: { lat, lon },
       distanceKm,
+      inside: target.cat === 'state' && distanceKm === 0,
       points,
       lifelinesUsed: { ...this.lifelines },
     };

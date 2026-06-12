@@ -6,6 +6,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["-y", "serve", "-l", "8123", "."],
       "port": 8123
+    },
+    {
+      "name": "waddlebox",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "serve", "-l", "4180", "C:/Users/tcliv/Documents/WaddleBox"],
+      "port": 4180
     }
   ]
 }
