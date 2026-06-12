@@ -379,7 +379,28 @@ function certBlob() {
   );
 }
 
+// Deep links: /states, /iq, /daily … (or ?mode=states) start that mode directly.
+const MODE_ALIASES = {
+  classic: 'classic', daily: 'daily', streak: 'streak', time: 'time',
+  states: 'states', usa: 'states', iq: 'iq', worldiq: 'iq',
+};
+
+function autoStartFromUrl() {
+  const params = new URLSearchParams(location.search);
+  const fromPath = location.pathname.replace(/\/+$/, '').slice(1).toLowerCase();
+  const mode = MODE_ALIASES[(params.get('mode') || fromPath).toLowerCase()];
+  const diff = params.get('difficulty');
+  if (['easy', 'normal', 'hard'].includes(diff)) {
+    difficulty = diff;
+    document.querySelectorAll('#difficulty-seg button').forEach((b) =>
+      b.classList.toggle('active', b.dataset.diff === diff),
+    );
+  }
+  if (mode) startGame(mode);
+}
+
 function quitToMenu() {
+  if (location.pathname !== '/') history.replaceState({}, '', '/');
   clearInterval(timerHandle);
   game = null;
   globe.clearMarkers();
@@ -531,4 +552,5 @@ window.addEventListener('keydown', (e) => {
   window.__globe = globe; // debug/console handle
   renderHomeStats();
   $('loading').classList.add('fade');
+  autoStartFromUrl();
 })();
