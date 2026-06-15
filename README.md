@@ -1,14 +1,18 @@
 # 🌍 OpenGlobe
 
-An open-source globe-pinning geography game inspired by [MapTap](https://maptap.gg/) —
-**every feature free, no accounts, no paywall.**
+An open-source globe-pinning geography game: **every feature free, no accounts,
+no paywall.**
 
 You're given the *name* of a place. You pin it on a photorealistic 3D globe with
 **no labels and no borders** — just NASA Blue Marble satellite imagery.
 Score is based on great-circle distance: 5,000 points for a bullseye,
 decaying exponentially as you drift.
 
-## Play
+## Live Demo
+
+[openglobe.tomlikesrobots.com](https://openglobe.tomlikesrobots.com)
+
+## Play Locally
 
 It's a fully static site — serve the folder with anything:
 
@@ -36,7 +40,7 @@ Miss badly and the result card gets sarcastic about it. This is a feature.
 
 ## Features
 
-- ~290 locations: capitals, cities, landmarks, natural wonders, islands
+- 353 world locations: capitals, cities, landmarks, natural wonders, islands
 - 3 difficulty tiers (Easy = world-famous → Hard = deep cuts)
 - Category filters — practice just capitals, just islands, etc.
 - Two lifelines per round, with stacking score penalties:
