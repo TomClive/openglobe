@@ -40,6 +40,7 @@ html, body {
   z-index: 10;
 }
 .screen.hidden { display: none; }
+.hidden { display: none !important; }
 
 .panel {
   pointer-events: auto;

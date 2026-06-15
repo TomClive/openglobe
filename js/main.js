@@ -111,10 +111,11 @@ let lastMode = 'classic';
 let timerHandle = null;
 let timeLeft = 0;
 
-function startGame(mode, presetRounds = null) {
+function startGame(mode, presetRounds = null, opts = {}) {
   lastMode = mode;
   if (!presetRounds) currentChallenge = null;
-  game = new Game({ mode, difficulty, categories, presetRounds });
+  const gameDifficulty = opts.difficulty ?? difficulty;
+  game = new Game({ mode, difficulty: gameDifficulty, categories, presetRounds });
   pendingGuess = null;
 
   globe.setBorders(false);
@@ -122,7 +123,7 @@ function startGame(mode, presetRounds = null) {
   globe.autoRotate = false;
   globe.clearMarkers();
 
-  track('game_start', { mode, difficulty });
+  track('game_start', { mode, difficulty: game.difficulty });
   $('hud-streak').classList.toggle('hidden', mode !== 'streak');
   $('hud-timer').classList.toggle('hidden', mode !== 'time');
   // The IQ exam is lifeline-free — it's a *certified* instrument.
@@ -169,6 +170,7 @@ function startRound() {
   const loc = game.current;
   $('target-name').textContent = loc.name;
   $('target-category').textContent = CATEGORY_LABELS[loc.cat];
+  $('hint-region').textContent = '';
   $('hint-region').classList.add('hidden');
   $('btn-hint').disabled = false;
   $('btn-borders').disabled = false;
@@ -222,6 +224,11 @@ function confirmGuess() {
 
   const km = Math.round(result.distanceKm).toLocaleString();
   const used = [];
+  if (result.difficultyMultiplier > 1) {
+    used.push(`${Math.round((result.difficultyMultiplier - 1) * 100)}% hard bonus`);
+  } else if (result.difficultyMultiplier < 1) {
+    used.push(`${Math.round((1 - result.difficultyMultiplier) * 100)}% easy penalty`);
+  }
   if (result.lifelinesUsed.continent) used.push('continent');
   if (result.lifelinesUsed.borders) used.push('borders');
   $('result-rating').textContent = ratingFor(result.distanceKm, game.decay);
@@ -274,7 +281,7 @@ function endGame() {
   let summary = '';
   if (game.mode === 'classic') {
     title = `${game.score.toLocaleString()} points`;
-    summary = `${game.results.length} rounds · ${difficulty} difficulty`;
+    summary = `${game.results.length} rounds · ${game.difficulty} difficulty`;
     if (game.score > (stats.bestClassic ?? 0)) {
       stats.bestClassic = game.score;
       summary += ' · 🏆 New personal best!';
@@ -414,7 +421,7 @@ async function shareChallenge() {
       const res = await createChallenge({
         name: getPlayerName() || 'Anonymous',
         mode: lastMode,
-        difficulty,
+        difficulty: game?.difficulty ?? difficulty,
         score: game?.score ?? 0,
         rounds: (game?.results ?? []).map((r) => r.location),
       });
@@ -550,7 +557,9 @@ $('btn-challenge').addEventListener('click', shareChallenge);
 $('btn-challenge-accept').addEventListener('click', () => {
   if (!currentChallenge) return;
   track('challenge_accept', { mode: currentChallenge.mode });
-  startGame(currentChallenge.mode, currentChallenge.rounds);
+  startGame(currentChallenge.mode, currentChallenge.rounds, {
+    difficulty: currentChallenge.difficulty,
+  });
 });
 $('btn-challenge-decline').addEventListener('click', () => {
   currentChallenge = null;

@@ -372,9 +372,10 @@ export class Globe {
       down = null;
       if (moved > 6 || held > 600) return; // it was a drag, not a tap
 
+      const rect = this.canvas.getBoundingClientRect();
       const ndc = new THREE.Vector2(
-        (e.clientX / window.innerWidth) * 2 - 1,
-        -(e.clientY / window.innerHeight) * 2 + 1,
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(ndc, this.camera);
       const hit = raycaster.intersectObject(this.globeMesh, false)[0];

@@ -1,9 +1,14 @@
-import { LOCATIONS, US_STATES } from './locations.js';
+import { LOCATIONS, US_STATES, regionForLocation } from './locations.js';
 import { haversineKm } from './globe.js';
 import { stateDistanceKm } from './geo.js';
 
 export const MAX_POINTS = 5000;
 export const STREAK_THRESHOLD_KM = 2000;
+export const DIFFICULTY_SCORE_MULTIPLIERS = {
+  easy: 0.9,
+  normal: 1,
+  hard: 1.15,
+};
 
 // decay = how many km it takes for the score to drop noticeably; states are
 // small targets, so misses get punished on a much tighter scale.
@@ -15,6 +20,8 @@ export const MODES = {
   states: { label: 'USA States', rounds: 10, decay: 450 },
   iq: { label: 'World IQ', rounds: 12 },
 };
+
+const DIFFICULTY_SCORING_MODES = new Set(['classic', 'streak', 'time']);
 
 // Deterministic PRNG so the Daily Challenge is identical for everyone.
 function mulberry32(seed) {
@@ -138,6 +145,9 @@ export class Game {
     this.lifelines = { continent: false, borders: false };
     this.over = false;
     this.decay = MODES[mode].decay ?? 2000;
+    this.difficultyMultiplier = DIFFICULTY_SCORING_MODES.has(mode)
+      ? DIFFICULTY_SCORE_MULTIPLIERS[this.difficulty] ?? 1
+      : 1;
 
     if (mode === 'states') {
       this.queue = shuffled(US_STATES);
@@ -177,7 +187,7 @@ export class Game {
   // Lifelines cost a share of the round's points: continent −50%, borders −25%.
   useContinent() {
     this.lifelines.continent = true;
-    return this.current.region;
+    return regionForLocation(this.current);
   }
 
   useBorders() {
@@ -196,7 +206,11 @@ export class Game {
       target.cat === 'state'
         ? stateDistanceKm(lat, lon, target.name, target.lat, target.lon)
         : haversineKm(lat, lon, target.lat, target.lon);
-    const points = Math.round(scoreFor(distanceKm, this.decay) * this.penaltyMultiplier);
+    const points = Math.round(
+      scoreFor(distanceKm, this.decay) *
+      this.difficultyMultiplier *
+      this.penaltyMultiplier,
+    );
 
     const result = {
       location: target,
@@ -204,6 +218,7 @@ export class Game {
       distanceKm,
       inside: target.cat === 'state' && distanceKm === 0,
       points,
+      difficultyMultiplier: this.difficultyMultiplier,
       lifelinesUsed: { ...this.lifelines },
     };
     this.results.push(result);

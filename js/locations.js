@@ -74,6 +74,15 @@ export const US_STATES = [
   S('Wyoming', 42.99, -107.55, 'the West'),
 ];
 
+const canonicalKey = (loc) =>
+  [
+    loc.name,
+    loc.country,
+    loc.cat,
+    Number(loc.lat).toFixed(4),
+    Number(loc.lon).toFixed(4),
+  ].join('|');
+
 export const LOCATIONS = [
   // ───────────────────────── Capitals — tier 1
   L('Paris', 'France', 48.8566, 2.3522, 'capital', 'Europe', 1),
@@ -458,3 +467,11 @@ export const LOCATIONS = [
   L('Isle of Man', 'United Kingdom', 54.2361, -4.5481, 'island', 'Europe', 3),
   L('New Caledonia (Nouméa)', 'France', -22.2558, 166.4505, 'island', 'Oceania', 3),
 ];
+
+const CANONICAL_REGIONS = new Map(
+  [...LOCATIONS, ...US_STATES].map((loc) => [canonicalKey(loc), loc.region]),
+);
+
+export function regionForLocation(loc) {
+  return CANONICAL_REGIONS.get(canonicalKey(loc)) || loc.region;
+}
